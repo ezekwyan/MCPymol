@@ -1430,7 +1430,10 @@ def test_app_nap_guard_failure_turns_it_off_with_one_line(macos_gui, capsys):
     assert guard.enabled is False and not guard.held
 
 
-def test_requests_are_served_when_the_app_nap_guard_fails(macos_gui):
+def test_requests_are_served_when_the_app_nap_guard_fails(macos_gui, monkeypatch):
+    # macos_gui fakes sys.platform, which the bridge reads too; the macOS sleep
+    # clock it would then use does not exist everywhere.
+    monkeypatch.setattr(bridge_module, "_clock_with_sleep", lambda: None)
     server = PyMOLSocketServer(port=0)
     server.app_nap = _AppNapGuard(idle_s=900, runtime=FakeObjC(fail=True), clock=FakeClock())
     mock_pymol.cmd.get_chains.return_value = ["A"]
