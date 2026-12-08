@@ -803,6 +803,8 @@ def test_the_cache_is_used_only_if_it_is_private(tmp_path, monkeypatch):
     private = tmp_path / "mine"
     monkeypatch.setattr(structures, "FETCH_CACHE", str(private))
     assert structures._private_cache() == str(private)
+    if not hasattr(os, "getuid"):
+        pytest.skip("no POSIX permissions here; _private_cache does not check them")
     assert private.stat().st_mode & 0o777 == 0o700
 
     shared = tmp_path / "shared"

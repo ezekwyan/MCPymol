@@ -94,7 +94,8 @@ def test_install_updates_a_stale_path(tmp_path):
 
     body = rc.read_text()
     assert "/old/version/mcpymol/plugin.py" not in body
-    assert str(plugin_path()) in body
+    # As a Python literal: the block escapes a Windows path's backslashes.
+    assert repr(f"run {plugin_path()}") in body
     assert "set ambient, 0.3" in body
 
 

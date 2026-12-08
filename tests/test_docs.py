@@ -32,7 +32,7 @@ def _env_vars_in_code() -> set[str]:
     return {
         match
         for path in SRC.rglob("*.py")
-        for match in re.findall(r"MCPYMOL_[A-Z_]+", path.read_text())
+        for match in re.findall(r"MCPYMOL_[A-Z_]+", path.read_text(encoding="utf-8"))
     }
 
 
@@ -47,7 +47,7 @@ def _headline_tools() -> dict[str, str]:
     for path in sorted(SRC.rglob("*.py")):
         if path.name == SUMMARISED_MODULE:
             continue
-        for node in ast.parse(path.read_text()).body:
+        for node in ast.parse(path.read_text(encoding="utf-8")).body:
             if not isinstance(node, ast.FunctionDef):
                 continue
             if any(
@@ -62,7 +62,8 @@ def _headline_tools() -> dict[str, str]:
 def test_every_env_var_is_documented_in_the_readme():
     """A knob nobody can discover is a knob that does not exist."""
     undocumented = sorted(
-        _env_vars_in_code() - set(re.findall(r"MCPYMOL_[A-Z_]+", README.read_text()))
+        _env_vars_in_code()
+        - set(re.findall(r"MCPYMOL_[A-Z_]+", README.read_text(encoding="utf-8")))
     )
 
     assert not undocumented, f"env vars in code but not in README: {undocumented}"
@@ -71,7 +72,9 @@ def test_every_env_var_is_documented_in_the_readme():
 def test_the_readme_documents_no_phantom_env_vars():
     """The reverse: a documented variable the code no longer reads."""
     in_code = _env_vars_in_code()
-    phantom = sorted(set(re.findall(r"MCPYMOL_[A-Z_]+", README.read_text())) - in_code)
+    phantom = sorted(
+        set(re.findall(r"MCPYMOL_[A-Z_]+", README.read_text(encoding="utf-8"))) - in_code
+    )
 
     assert not phantom, f"README documents env vars the code does not read: {phantom}"
 
@@ -79,7 +82,7 @@ def test_the_readme_documents_no_phantom_env_vars():
 def test_every_headline_tool_is_named_in_the_readme():
     """View presets, analysis and rendering tools each need a mention. The
     thin pymol.cmd primitives are covered by the README's summary line."""
-    readme = README.read_text()
+    readme = README.read_text(encoding="utf-8")
     missing = sorted(name for name in _headline_tools() if name not in readme)
 
     assert not missing, f"tools with no mention in README.md: {missing}"
@@ -88,7 +91,7 @@ def test_every_headline_tool_is_named_in_the_readme():
 def test_every_headline_tool_is_named_in_the_skill():
     """The skill is what an agent reads before driving the server; a tool it
     does not list is a tool that will not get used."""
-    skill = SKILL.read_text()
+    skill = SKILL.read_text(encoding="utf-8")
     missing = sorted(name for name in _headline_tools() if name not in skill)
 
     assert not missing, f"tools with no mention in the mcpymol-guide skill: {missing}"
@@ -98,7 +101,7 @@ def test_every_headline_tool_is_named_in_the_skill():
 def test_docs_do_not_describe_server_py_as_holding_the_implementation(doc):
     """server.py became a re-export facade in v1.3.0. Docs that still send a
     reader there to find the bridge or a view send them to the wrong file."""
-    text = doc.read_text()
+    text = doc.read_text(encoding="utf-8")
     stale = [
         line.strip()
         for line in text.splitlines()
@@ -113,7 +116,7 @@ def test_contributing_warns_against_patching_the_facade():
     """Patching mcpymol.server.send_request rebinds only the facade's name, so
     the module under test keeps calling the real socket. CONTRIBUTING used to
     recommend exactly that."""
-    text = CONTRIBUTING.read_text()
+    text = CONTRIBUTING.read_text(encoding="utf-8")
 
     assert "mcpymol.views.send_request" in text or "module under test" in text, (
         "CONTRIBUTING must explain that send_request is patched on the owning "
