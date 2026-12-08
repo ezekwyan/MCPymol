@@ -44,7 +44,7 @@ def _clock_with_sleep() -> float | None:
     if sys.platform == "darwin":
         return time.clock_gettime(time.CLOCK_MONOTONIC)
     boottime = getattr(time, "CLOCK_BOOTTIME", None)
-    if boottime is not None:
+    if sys.platform != "win32" and boottime is not None:
         return time.clock_gettime(boottime)
     return None
 

@@ -12,9 +12,9 @@ caught, that a stuck main thread is reported rather than waited on forever, and
 that re-running the plugin through `do` leaves one working listener.
 """
 
-import os
 import re
 import socket
+import sys
 import time
 
 import pytest
@@ -348,7 +348,7 @@ def test_gui_rapid_two_line_requests_never_hang(gui):
         assert res["status"] == "success", (i, res)
 
 
-@pytest.mark.skipif(os.uname().sysname != "Darwin", reason="App Nap is macOS-only")
+@pytest.mark.skipif(sys.platform != "darwin", reason="App Nap is macOS-only")
 def test_gui_holds_off_app_nap_while_driven(gui):
     held = _do("/print(mcp_bridge_plugin.app_nap.held)")
     if "True" not in held["output"] and "False" not in held["output"]:
