@@ -85,10 +85,11 @@ pythonpath = ["src"]
 # these check contracts with external APIs that mocks cannot catch drifting.
 # Both extra suites are opt-in: CI must pass offline and without PyMOL, but
 # these check contracts that mocks cannot — external APIs, and PyMOL itself.
-addopts = "-m 'not network and not live'"
+addopts = "-m 'not network and not live and not longrun'"
 markers = [
     "network: hits a real external API; run before a release",
     "live: drives a running PyMOL; CLEARS ITS SESSION. `pytest -m live`",
+    "longrun: waits out a real network timeout, minutes. `pytest -m longrun`",
 ]
 
 [tool.ruff]

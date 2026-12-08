@@ -106,10 +106,11 @@ def _recv_all(sock: socket.socket, max_bytes: int | None = None) -> bytes:
     """Read one request from ``sock``.
 
     Returns as soon as the accumulated bytes parse as a JSON document, or when
-    the peer half-closes.  The bridge sends one request per connection and then
-    half-closes after sendall(), so either exit fires promptly — but a peer that
-    does neither must not be able to block the accept loop forever, so the
-    caller sets a socket timeout and this raises ``TimeoutError`` in that case.
+    the peer half-closes.  The bridge sends one request per connection; on
+    Windows it does not half-close, so the first exit is the one that must work.
+    A peer that triggers neither must not be able to block the accept loop
+    forever, so the caller sets a socket timeout and this raises
+    ``TimeoutError`` in that case.
 
     Args:
         sock: Connected socket to read one request from.
@@ -1472,7 +1473,7 @@ class PyMOLSocketServer:
                 client,
                 _error_bytes(
                     f"Timed out after {RECV_TIMEOUT}s waiting for a complete request. "
-                    "The client must send one JSON object and then half-close."
+                    "The client must send one complete JSON object."
                 ),
             )
             return

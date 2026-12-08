@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **`png` no longer reports success when no file was written.** The plugin resolves the filename as PyMOL does, refuses a directory that does not exist, and waits for a new, complete PNG before answering; `png` reports the absolute path it wrote. This also covers `render` and `turntable`. `png` lines run through `execute_pymol_command` are not checked. Reload the plugin in PyMOL to get the check.
+- **Windows: operations longer than 120 s no longer end in "Socket connection failed".** The bridge half-closed each request, and Windows resets a half-closed connection after 120 s, so a long ray trace, save or command was reported as lost (`WinError 10054`) although PyMOL finished it. The bridge now skips the half-close on Windows; the plugin already recognises the end of a request from its JSON.
 
 ## [1.6.0] - 2026-11-04
 

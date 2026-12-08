@@ -60,13 +60,14 @@ once green. Major bumps get a comment and wait for a human.
 If CI itself is broken and you genuinely need to land a fix, turn the rule off
 in Settings → Branches, land it, and turn it back on.
 
-## The two opt-in suites
+## The opt-in suites
 
-Both are deselected by default so CI passes offline and without PyMOL. Run
-them before a release.
+They are deselected by default so CI passes offline, without PyMOL, and
+quickly. Run them before a release.
 
 ```bash
 pytest -m network   # AlphaFold DB's API still returns what we assume
+pytest -m longrun   # Windows only, ~135 s: a late reply still arrives
 
 # every tool, called against a disposable headless PyMOL on a test port
 MCPYMOL_PORT=9898 pymol -ckqK src/mcpymol/plugin.py &
@@ -155,4 +156,4 @@ that actually calls it, so the test hits a live socket instead of the mock.
 
 ## Protocol notes
 
-The bridge speaks JSON over plain TCP, one request per connection. After sending the request payload the bridge half-closes its write side; the plugin drains, dispatches, writes back, and half-closes. Either side parses JSON incrementally so neither needs to send a length prefix. Keep new fields backward-compatible with `{"action": str, "args": list, "kwargs": dict}`.
+The bridge speaks JSON over plain TCP, one request per connection. The plugin reads until the bytes form a complete JSON object, dispatches, writes back, and half-closes. Either side parses JSON incrementally so neither needs to send a length prefix. Except on Windows the bridge also half-closes its write side after the request; on Windows it must not, because the OS resets such a connection after 120 s while PyMOL is still working, so nothing may depend on seeing that EOF. Keep new fields backward-compatible with `{"action": str, "args": list, "kwargs": dict}`.
