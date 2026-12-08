@@ -39,6 +39,7 @@ from __future__ import annotations
 import json
 import os
 import socket
+import sys
 from typing import Any, Protocol, runtime_checkable
 
 # Loopback, with no environment override — deliberately matching
@@ -240,9 +241,10 @@ class SendRequestPort:
 class BridgePort:
     """Talks to the in-PyMOL plugin over MCPymol's socket protocol.
 
-    One request per connection: write a JSON object, half-close the write side
-    so the plugin sees EOF, then read until the plugin half-closes. Framing is
-    MCPymol's; this is a reimplementation over the standard library rather than
+    One request per connection: write a JSON object, then read until the plugin
+    half-closes. Except on Windows the write side is half-closed first; Windows
+    resets such a connection after 120 s, and the plugin recognises the end of
+    the JSON object without it. Framing is MCPymol's; this is a reimplementation over the standard library rather than
     an import, so Wiggles stays installable on its own.
 
     Unlike MCPymol's ``send_request``, which returns an error *dict*, every
@@ -277,10 +279,11 @@ class BridgePort:
                 sock.settimeout(self.timeout if timeout is None else timeout)
                 sock.connect((self.host, self.port))
                 sock.sendall(payload)
-                try:
-                    sock.shutdown(socket.SHUT_WR)
-                except OSError:
-                    pass
+                if sys.platform != "win32":  # see the class docstring
+                    try:
+                        sock.shutdown(socket.SHUT_WR)
+                    except OSError:
+                        pass
                 raw = self._drain(sock)
         except (TimeoutError, OSError) as exc:
             raise PortError(
