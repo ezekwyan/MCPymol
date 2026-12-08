@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **`png` no longer reports success when no file was written.** The plugin resolves the filename as PyMOL does, refuses a directory that does not exist, and waits for a new, complete PNG before answering; `png` reports the absolute path it wrote. This also covers `render` and `turntable`. `png` lines run through `execute_pymol_command` are not checked. Reload the plugin in PyMOL to get the check.
+
 ## [1.6.0] - 2026-11-04
 
 Adds cryo-EM analysis and ensemble tools (`mcpymol.wiggles`), a rebuilt 3D-print export pipeline (`print_export` and `print_ribbon_view`), synchronous error and warning reporting across the PyMOL bridge, MCP tool annotations, and a comprehensive set of correctness and safety fixes verified against live PyMOL.

@@ -1207,6 +1207,90 @@ def _refuse_crashing_selection(action: Any, args: list[Any], kwargs: dict[str, A
     return None
 
 
+# ── Checking that `png` wrote its file ──────────────────────────────────────
+#
+# cmd.png does not raise when the image cannot be written, and in the GUI the
+# frame grab (ray=0) can reach the disk at a later redraw.  So its return says
+# nothing, and the file has to be looked for.  That is done here rather than in
+# the bridge: PyMOL resolves a relative name against its own working directory,
+# expands ~ and variables in its own environment, and appends ".png" — and the
+# bridge need not even see the same filesystem.
+
+# How long to wait for the file after cmd.png has returned.
+_PNG_WRITE_TIMEOUT = 10.0
+
+# The zero-length IEND chunk every complete PNG ends with.
+_PNG_END = b"IEND\xae\x42\x60\x82"
+
+
+def _png_target(args: list[Any], kwargs: dict[str, Any]) -> str | None:
+    """The absolute path this ``cmd.png`` call will write, or None if it is not
+    a PNG file (no filename, PyMOL's internal ``\\x01`` names, PPM output)."""
+    filename = args[0] if args else kwargs.get("filename")
+    if not isinstance(filename, str) or not filename or filename.startswith("\x01"):
+        return None
+    if kwargs.get("format", 0) not in (0, "0", "png"):
+        return None
+    if not filename.endswith(".png"):
+        filename += ".png"
+    return os.path.abspath(cmd.exp_path(filename))
+
+
+def _file_signature(path: str) -> tuple[int, int] | None:
+    """Modification time and size, to tell a new write from an older file."""
+    try:
+        info = os.stat(path)
+    except OSError:
+        return None
+    return info.st_mtime_ns, info.st_size
+
+
+def _written_png_size(path: str, before: tuple[int, int] | None) -> int | None:
+    """Size of the complete PNG written to ``path`` since ``before`` was taken,
+    waiting up to ``_PNG_WRITE_TIMEOUT``; None if none appears."""
+    deadline = time.monotonic() + _PNG_WRITE_TIMEOUT
+    while True:
+        now = _file_signature(path)
+        if now is not None and now != before:
+            try:
+                with open(path, "rb") as fh:
+                    fh.seek(-len(_PNG_END), os.SEEK_END)
+                    if fh.read() == _PNG_END:
+                        return now[1]
+            except OSError:
+                pass  # not readable yet, or still shorter than the end marker
+        if time.monotonic() >= deadline:
+            return None
+        time.sleep(0.05)
+
+
+def _checked_png(args: list[Any], kwargs: dict[str, Any]) -> dict:
+    """Run ``cmd.png`` and report success only if the file was written."""
+    path = _png_target(args, kwargs)
+    if path is None:
+        cmd.png(*args, **kwargs)
+        return {"status": "success", "result": "Executed 'png' successfully."}
+    folder = os.path.dirname(path)
+    if not os.path.isdir(folder):
+        return {
+            "status": "error",
+            "error": f"Error: png was not run — the directory does not exist: {folder}",
+        }
+    before = _file_signature(path)
+    cmd.png(*args, **kwargs)
+    size = _written_png_size(path, before)
+    if size is None:
+        return {
+            "status": "error",
+            "error": (
+                f"Error: PyMOL ran png, but no new complete PNG appeared at {path} within "
+                f"{_PNG_WRITE_TIMEOUT:g} s. Check that the location is writable; without "
+                f"ray=1, PyMOL may only write the image once its window redraws."
+            ),
+        }
+    return {"status": "success", "result": {"path": path, "bytes": size}}
+
+
 class PyMOLSocketServer:
     """Tiny TCP/JSON server that dispatches requests to ``pymol.cmd``."""
 
@@ -1307,6 +1391,9 @@ class PyMOLSocketServer:
             if action == "load":
                 cmd.load(*args, **kwargs)
                 return {"status": "success", "result": f"Loaded {args[0] if args else 'structure'}"}
+
+            if action == "png":
+                return _checked_png(args, kwargs)
 
             if action == "get_chains":
                 selection = args[0] if args else kwargs.get("selection", "all")
