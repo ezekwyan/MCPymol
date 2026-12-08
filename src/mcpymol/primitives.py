@@ -617,17 +617,38 @@ def save(
     )
 
 
+def _written_file(result: object) -> str | None:
+    """The plugin's ``{"path", "bytes"}`` for a written PNG, in words; None if the
+    answer is anything else (an older plugin, which does not check the file)."""
+    if not isinstance(result, dict) or "path" not in result:
+        return None
+    return f"Saved PNG to {result['path']} ({result.get('bytes')} bytes)."
+
+
 @mcp.tool()
 def png(
-    filename: Annotated[str, Field(description="Output path for the PNG.")],
+    filename: Annotated[
+        str,
+        Field(
+            description="Output path for the PNG. A relative path is resolved against "
+            "PyMOL's working directory; the directory must exist."
+        ),
+    ],
     options: Annotated[
         str | None, Field(description="Extra arguments such as width, height, dpi, ray.")
     ] = None,
 ) -> str:
     """
-    Saves a PNG image
+    Saves a PNG image and reports the file PyMOL wrote. Returns an error if no
+    file appeared.
     """
-    return _call("png", _timeout=_SLOW_OP_TIMEOUT, filename=filename, options=options)
+    return _call(
+        "png",
+        _timeout=_SLOW_OP_TIMEOUT,
+        _format=_written_file,
+        filename=filename,
+        options=options,
+    )
 
 
 @mcp.tool()

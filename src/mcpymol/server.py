@@ -114,6 +114,7 @@ from mcpymol.pdbtext import (
 from mcpymol.primitives import (
     _LEVEL_WARNING,
     _OLD_PLUGIN_NOTE,
+    _written_file,
     align,
     alter,
     alter_state,
@@ -588,6 +589,7 @@ __all__ = [
     "_verify_loaded",
     "_warnings_note",
     "_write_obj",
+    "_written_file",
     "align",
     "alter",
     "alter_state",
