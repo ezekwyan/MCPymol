@@ -1,9 +1,10 @@
 """The client must not half-close its request on Windows.
 
-Windows resets a connection 120 s after the client's ``shutdown(SHUT_WR)`` if
-the peer has not closed it, even though the client is still reading.  The
-plugin replies only when PyMOL has finished, so every longer operation (a big
-ray trace, say) was reported as a lost connection although PyMOL completed it.
+On Windows we observe the connection being reset about 120 s after the
+client's FIN (``shutdown(SHUT_WR)``), even though the client is still reading;
+the cause is not established.  The plugin replies only when PyMOL has
+finished, so every longer operation (a big ray trace, say) was reported as a
+lost connection although PyMOL completed it.
 
 Without the half-close the plugin has no EOF to go by, and must recognise the
 end of a request from the JSON itself, at any size and however it arrives.

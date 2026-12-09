@@ -242,9 +242,10 @@ class BridgePort:
     """Talks to the in-PyMOL plugin over MCPymol's socket protocol.
 
     One request per connection: write a JSON object, then read until the plugin
-    half-closes. Except on Windows the write side is half-closed first; Windows
-    resets such a connection after 120 s, and the plugin recognises the end of
-    the JSON object without it. Framing is MCPymol's; this is a reimplementation over the standard library rather than
+    half-closes. Except on Windows the write side is half-closed first; on
+    Windows we observe the connection being reset about 120 s after that FIN,
+    and the plugin recognises the end of the JSON object without it. Framing is
+    MCPymol's; this is a reimplementation over the standard library rather than
     an import, so Wiggles stays installable on its own.
 
     Unlike MCPymol's ``send_request``, which returns an error *dict*, every

@@ -62,10 +62,11 @@ def _asleep_since(awake_start: float, total_start: float | None) -> float:
 def _half_close(sock: socket.socket) -> None:
     """Tell the plugin the request is complete, where doing so is harmless.
 
-    Not on Windows: it resets a connection 120 s after this FIN if the peer has
-    not closed it, though we are still reading.  Every operation longer than
-    that was reported as a lost connection while PyMOL carried it out.  The
-    plugin stops reading at the end of the JSON object, so nothing is lost.
+    Not on Windows: there we observe the connection being reset about 120 s
+    after this FIN, though we are still reading (the cause is not established).
+    Every operation longer than that was reported as a lost connection while
+    PyMOL carried it out.  The plugin stops reading at the end of the JSON
+    object, so nothing is lost.
     """
     if sys.platform == "win32":
         return
