@@ -14,6 +14,8 @@ from collections.abc import Callable
 from importlib.metadata import PackageNotFoundError, version
 from typing import Any
 
+from mcpymol.failure import Failure
+
 try:
     _BRIDGE_VERSION = version("mcpymol")
 except PackageNotFoundError:
@@ -243,7 +245,7 @@ def format_measurement(
         return f"{label} was performed{stored}, but PyMOL returned no numeric value ({value!r})."
 
     if not signed and number < 0:
-        return (
+        return Failure(
             f"{label} failed{stored}: PyMOL returned {number:g}, which means the "
             f"selections matched no atoms, or no pair fell within the cutoff."
         )
@@ -344,7 +346,7 @@ def _call(
     gaps = [n for n, v in zip(names, args, strict=True) if v is None]
     if gaps:
         given = names[-1]
-        return (
+        return Failure(
             f"Error: {_action} was given '{given}' without "
             f"{' and '.join(repr(g) for g in gaps)}. PyMOL takes these arguments "
             f"positionally, so earlier ones cannot be skipped — pass them all, "
@@ -353,7 +355,7 @@ def _call(
 
     res = send_request(_action, args=args, timeout=_timeout)
     if res.get("status") == "error":
-        return res.get("error", "Unknown error")
+        return Failure(res.get("error", "Unknown error"))
     if _format is not None:
         text = _format(res.get("result"))
         if text is not None:

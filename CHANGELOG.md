@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Breaking changes:**
+- **A smaller default toolset.** The bridge now registers 59 tools (about 75 kB of schema) instead of 135 (about 140 kB). The 62 less-used one-per-`pymol.cmd` primitives (`primitives` group) and the 14 cryo-EM tools (`cryoem` group) are off by default; `MCPYMOL_TOOLSET=core,cryoem`, `MCPYMOL_TOOLSET=full` or `MCPYMOL_EXTRA_TOOLS=name,…` bring them back. Every PyMOL command remains reachable through `execute_pymol_command`, and the server's instructions tell the model when the cryo-EM tools are off.
+- **Failures are MCP errors.** A tool that could not do what it was asked now returns its message with `isError: true` instead of as an ordinary result. The text is unchanged. Python callers still receive a `str` (`mcpymol.failure.Failure`, a `str` subclass).
+
+### Changed
+- Presets refuse up front when nothing is listening on the plugin's port, instead of running every step against a dead socket and reporting the view as shown.
+- `wiggles` refusals (`REFUSED:` reports) are returned as MCP errors.
+
 ## [1.6.0] - 2026-11-04
 
 Adds cryo-EM analysis and ensemble tools (`mcpymol.wiggles`), a rebuilt 3D-print export pipeline (`print_export` and `print_ribbon_view`), synchronous error and warning reporting across the PyMOL bridge, MCP tool annotations, and a comprehensive set of correctness and safety fixes verified against live PyMOL.

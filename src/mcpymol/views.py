@@ -12,6 +12,7 @@ from pydantic import Field
 
 from mcpymol.app import mcp
 from mcpymol.bridge import send_request
+from mcpymol.failure import Failure
 from mcpymol.pdbtext import parse_atoms
 from mcpymol.selection import chain_clause, derived_name
 from mcpymol.style import black_background, set_background
@@ -34,13 +35,17 @@ def _nothing_matches(selection: str, what: str) -> str | None:
     if res.get("status") == "error":
         error = str(res.get("error", ""))
         if error.startswith("PyMOL execution error"):
-            return f"Error: {what} is not a valid selection: {error}"
+            return Failure(f"Error: {what} is not a valid selection: {error}")
+        if error.startswith("Socket connection failed"):
+            # Nothing is listening: every step of the preset would fail the
+            # same way while the preset still reported its view as shown.
+            return Failure(f"Error: could not reach PyMOL to check {what}. {error}")
         return None
     try:
         atoms = int(res.get("result"))  # type: ignore[arg-type]
     except (TypeError, ValueError):
         return None
-    return None if atoms > 0 else f"Error: {what} matches no atoms."
+    return None if atoms > 0 else Failure(f"Error: {what} matches no atoms.")
 
 
 @mcp.tool()
@@ -181,9 +186,9 @@ def plddt_view(
         return missing
     scores = _read_ca_bfactors(obj_name)
     if scores is None:
-        return f"Error: could not read B-factors from '{obj_name}'."
+        return Failure(f"Error: could not read B-factors from '{obj_name}'.")
     if not scores:
-        return f"Error: no residues found in '{obj_name}'."
+        return Failure(f"Error: no residues found in '{obj_name}'.")
 
     send_request("hide", args=["everything", obj_name])
     send_request("show", args=["cartoon", obj_name])
@@ -493,9 +498,9 @@ def poisson_boltzmann_view(
             "do", args=[f"save {pdb_path}, ({obj_name}) and polymer.protein"], timeout=120.0
         )
         if save_res.get("status") == "error":
-            return f"Error saving {obj_name} for electrostatics: {save_res.get('error')}"
+            return Failure(f"Error saving {obj_name} for electrostatics: {save_res.get('error')}")
         if not os.path.exists(pdb_path):
-            return (
+            return Failure(
                 f"PyMOL did not write {pdb_path}. The bridge and PyMOL must run on the "
                 f"same machine for poisson_boltzmann_view to exchange files."
             )
@@ -516,11 +521,11 @@ def poisson_boltzmann_view(
                 timeout=_PB_SUBPROCESS_TIMEOUT,
             )
         except FileNotFoundError:
-            return "PDB2PQR not found on PATH. Install it with: pip install pdb2pqr"
+            return Failure("PDB2PQR not found on PATH. Install it with: pip install pdb2pqr")
         except subprocess.TimeoutExpired:
-            return f"PDB2PQR timed out after {_PB_SUBPROCESS_TIMEOUT}s."
+            return Failure(f"PDB2PQR timed out after {_PB_SUBPROCESS_TIMEOUT}s.")
         if result.returncode != 0:
-            return f"PDB2PQR failed: {result.stderr[-500:]}"
+            return Failure(f"PDB2PQR failed: {result.stderr[-500:]}")
 
         # APBS: compute electrostatic potential
         try:
@@ -532,14 +537,14 @@ def poisson_boltzmann_view(
                 timeout=_PB_SUBPROCESS_TIMEOUT,
             )
         except FileNotFoundError:
-            return "APBS not found on PATH. Install it with: brew install brewsci/bio/apbs"
+            return Failure("APBS not found on PATH. Install it with: brew install brewsci/bio/apbs")
         except subprocess.TimeoutExpired:
-            return (
+            return Failure(
                 f"APBS timed out after {_PB_SUBPROCESS_TIMEOUT}s. Large structures can "
                 f"exceed this; raise MCPYMOL_PB_TIMEOUT to allow longer."
             )
         if result.returncode != 0:
-            return f"APBS failed: {result.stderr[-500:]}"
+            return Failure(f"APBS failed: {result.stderr[-500:]}")
 
         if not os.path.exists(dx_path):
             return "APBS did not produce a .dx map. Check APBS output."

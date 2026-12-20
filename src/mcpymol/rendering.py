@@ -16,6 +16,7 @@ from pydantic import Field
 
 from mcpymol.app import mcp
 from mcpymol.bridge import _SLOW_OP_TIMEOUT, send_request
+from mcpymol.failure import Failure
 
 # Ray-tracing is not cheap and the result is inlined into the conversation, so
 # the default is a size that reads well without dominating the context.  A
@@ -160,7 +161,7 @@ def render(
     on, so that path wrote blank images. Render smaller to render faster.
     """
     if width < 1 or height < 1:
-        return f"Error: width and height must be positive, got {width}x{height}."
+        return Failure(f"Error: width and height must be positive, got {width}x{height}.")
 
     note = "" if ray_trace else f" {_OPENGL_UNAVAILABLE_NOTE}"
     ray_trace = True  # see _OPENGL_UNAVAILABLE_NOTE
@@ -187,18 +188,18 @@ def render(
         if slept:
             note += f" {slept}"
         if res.get("status") == "error":
-            return f"Error rendering: {res.get('error')}{note}"
+            return Failure(f"Error rendering: {res.get('error')}{note}")
 
         data = _read_complete_png(path)
         if data is None:
-            return (
+            return Failure(
                 f"PyMOL reported success but no complete PNG appeared at {path} "
                 f"within {_PNG_APPEAR_TIMEOUT:.0f}s. If PyMOL is running on a "
                 f"different machine than this bridge, they cannot exchange files.{note}"
             )
 
         if _looks_blank(data):
-            return (
+            return Failure(
                 f"Rendered {width}x{height}, but the image is a single flat colour — "
                 f"nothing was visible. Check that an object is loaded and enabled "
                 f"(list_objects), and that your selection matches atoms "
@@ -265,7 +266,7 @@ def turntable(
     until this was found.
     """
     if frames < 2:
-        return f"Error: frames must be at least 2, got {frames}."
+        return Failure(f"Error: frames must be at least 2, got {frames}.")
 
     note = "" if ray_trace else f" {_OPENGL_UNAVAILABLE_NOTE}"
     ray_trace = True  # see _OPENGL_UNAVAILABLE_NOTE
@@ -284,7 +285,7 @@ def turntable(
         if i:
             turn = send_request("turn", args=["y", str(step)])
             if turn.get("status") == "error":
-                return f"Error rotating at frame {i}: {turn.get('error')}"
+                return Failure(f"Error rotating at frame {i}: {turn.get('error')}")
 
         path = os.path.join(out_dir, f"{prefix}_{i:04d}.png")
         started = time.monotonic()
@@ -298,7 +299,9 @@ def turntable(
         asleep += float(res.get("asleep_s") or 0)
         if res.get("status") == "error":
             slept = _sleep_note(awake, asleep)
-            return f"Error writing frame {i}: {res.get('error')}" + (f" {slept}" if slept else "")
+            return Failure(
+                f"Error writing frame {i}: {res.get('error')}" + (f" {slept}" if slept else "")
+            )
         written.append(path)
 
     slept = _sleep_note(awake, asleep)

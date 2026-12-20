@@ -443,10 +443,18 @@ EXCLUDED: dict[str, str] = {
 
 
 def _tool_functions() -> dict[str, object]:
-    """Registered tool name -> the callable behind it."""
+    """Registered tool name -> the callable behind it.
+
+    The function itself, not the MCP wrapper around it: the wrapper turns a
+    failure into a raised ToolError, and the sweep judges the failure's text
+    (an honest error is fine, a misconfiguration is not).
+    """
     import asyncio
 
-    return {t.name: mcp._tool_manager.get_tool(t.name).fn for t in asyncio.run(mcp.list_tools())}
+    return {
+        t.name: mcp._tool_manager.get_tool(t.name).fn.__wrapped__
+        for t in asyncio.run(mcp.list_tools())
+    }
 
 
 def _base_type(annotation):

@@ -24,6 +24,7 @@ from pydantic import Field
 
 from mcpymol.app import mcp
 from mcpymol.bridge import _SLOW_OP_TIMEOUT, send_request
+from mcpymol.failure import Failure
 
 if typing.TYPE_CHECKING:
     import numpy as np
@@ -1632,9 +1633,9 @@ def print_ribbon_view(
         ("strand_thickness", strand_thickness),
     ):
         if not (math.isfinite(size) and size > 0):
-            return f"Error: {name} must be a positive number of Å, got {size}."
+            return Failure(f"Error: {name} must be a positive number of Å, got {size}.")
     if strand_overlap < _MIN_STRAND_OVERLAP:
-        return (
+        return Failure(
             f"Error: strand_overlap must be at least {_MIN_STRAND_OVERLAP} (with 1, 10 of "
             f"GFP's 22 strand ends lost their junction), got {strand_overlap}."
         )
@@ -1644,11 +1645,11 @@ def print_ribbon_view(
         # The plugin is not listening, or is still busy with an earlier
         # request: say that, rather than that the object does not exist, which
         # invites re-loading a structure that is already there.
-        return f"Error: could not check '{obj_name}' in PyMOL: {res.get('error')}"
+        return Failure(f"Error: could not check '{obj_name}' in PyMOL: {res.get('error')}")
     kind = str(res.get("result")) if res.get("status") == "success" else ""
     if kind != "object:molecule":
         what = f"a {kind.removeprefix('object:')}" if kind else "not an object"
-        return (
+        return Failure(
             f"Error: '{obj_name}' is {what}. print_ribbon_view styles a whole molecular "
             f"object; to style part of one, copy it out first (create <name>, <selection>)."
         )
@@ -1723,7 +1724,7 @@ def print_ribbon_view(
     except RuntimeError as e:
         # Not rolled back, but every run starts from scratch (hide everything,
         # recreate the spine, set every setting), so a re-run repairs it.
-        return (
+        return Failure(
             f"Error: {e}\n{obj_name} may be left partly restyled. print_ribbon_view "
             f"starts from scratch each time, so re-running it once the cause is fixed "
             f"puts it right."
@@ -2079,26 +2080,26 @@ def print_export(
     try:
         pairs = _parse_groups(groups)
     except ValueError as e:
-        return f"Error: {e}"
+        return Failure(f"Error: {e}")
 
     representation = representation.lower()
     if representation not in _REPRESENTATIONS:
-        return (
+        return Failure(
             f"Error: representation must be 'surface', 'cartoon' or 'displayed', "
             f"got {representation!r}"
         )
     method = method.lower()
     if method not in _METHODS:
-        return f"Error: method must be 'auto', 'poisson' or 'voxel', got {method!r}"
+        return Failure(f"Error: method must be 'auto', 'poisson' or 'voxel', got {method!r}")
     bodies = bodies.lower()
     if bodies not in _BODY_POLICIES:
-        return f"Error: bodies must be 'all' or 'largest', got {bodies!r}"
+        return Failure(f"Error: bodies must be 'all' or 'largest', got {bodies!r}")
     if not (math.isfinite(voxel_pitch) and voxel_pitch > 0):
-        return f"Error: voxel_pitch must be a positive number of Å, got {voxel_pitch}."
+        return Failure(f"Error: voxel_pitch must be a positive number of Å, got {voxel_pitch}.")
     # Zero collapses the model and a negative scale mirrors it, which swaps
     # every stereocentre: an L-protein would print as its D enantiomer.
     if not (math.isfinite(mm_per_angstrom) and mm_per_angstrom > 0):
-        return f"Error: mm_per_angstrom must be a positive number, got {mm_per_angstrom}."
+        return Failure(f"Error: mm_per_angstrom must be a positive number, got {mm_per_angstrom}.")
     displayed = representation == "displayed"
     if displayed:
         try:
@@ -2109,7 +2110,7 @@ def print_export(
     try:
         os.makedirs(out_dir, exist_ok=True)
     except OSError as e:
-        return f"Error: could not create the output directory {out_dir!r}: {e}"
+        return Failure(f"Error: could not create the output directory {out_dir!r}: {e}")
     # Intermediates go to a directory of their own, removed afterwards: they
     # used to land beside the STLs, in another frame and unscaled, so a folder
     # dragged into a slicer brought them along.
@@ -2119,9 +2120,9 @@ def print_export(
     def _stopped(message: str) -> str:
         """``message``, plus the groups already written when a later one fails."""
         if not results:
-            return message
+            return Failure(message)
         written = ", ".join(os.path.basename(r[2]) for r in results)
-        return (
+        return Failure(
             f"{message}\nThe export stopped there. Already written to {out_dir} before it "
             f"did: {written}. Each is complete for its own group, but the set is not; "
             f"re-run once the cause is fixed rather than printing these alone."

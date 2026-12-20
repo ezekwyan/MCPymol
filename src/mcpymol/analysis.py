@@ -19,6 +19,7 @@ from pydantic import Field
 
 from mcpymol.app import mcp
 from mcpymol.bridge import send_request
+from mcpymol.failure import Failure
 from mcpymol.pdbtext import Atom, distance3d, parse_atoms, residue_order
 from mcpymol.selection import chain_clause
 
@@ -278,19 +279,19 @@ def contact_report(
     geometry, not one verified against a hydrogen position.
     """
     if cutoff <= 0:
-        return f"Error: cutoff must be positive, got {cutoff}."
+        return Failure(f"Error: cutoff must be positive, got {cutoff}.")
 
     atoms1 = _fetch_atoms(selection1, include_water, include_hydrogen=False)
     if atoms1 is None:
-        return f"Error reading '{selection1}' from PyMOL."
+        return Failure(f"Error reading '{selection1}' from PyMOL.")
     atoms2 = _fetch_atoms(selection2, include_water, include_hydrogen=False)
     if atoms2 is None:
-        return f"Error reading '{selection2}' from PyMOL."
+        return Failure(f"Error reading '{selection2}' from PyMOL.")
 
     if not atoms1:
-        return f"Selection '{selection1}' matched no atoms."
+        return Failure(f"Selection '{selection1}' matched no atoms.")
     if not atoms2:
-        return f"Selection '{selection2}' matched no atoms."
+        return Failure(f"Selection '{selection2}' matched no atoms.")
 
     pairs = _neighbour_pairs(atoms1, atoms2, cutoff)
 
@@ -438,7 +439,9 @@ def interface_report(
     salt bridges — use ``contact_report`` on the same two chains.
     """
     if chain_a == chain_b:
-        return f"Error: chain_a and chain_b are both '{chain_a}'; pick two different chains."
+        return Failure(
+            f"Error: chain_a and chain_b are both '{chain_a}'; pick two different chains."
+        )
 
     # SASA is meaningless without the solvent-accessible dot mode, and the
     # default density is too coarse for per-residue numbers. Both are global
@@ -466,7 +469,7 @@ def interface_report(
             send_request("delete", args=[tmp])
             res = send_request("create", args=[tmp, sel])
             if res.get("status") == "error":
-                return f"Error isolating '{sel}': {res.get('error')}"
+                return Failure(f"Error isolating '{sel}': {res.get('error')}")
 
         unbound = {
             chain_a: _residue_sasa(free_a),
@@ -484,7 +487,7 @@ def interface_report(
 
     for chain, values in list(unbound.items()) + list(complexed.items()):
         if values is None:
-            return f"Error computing surface area for chain {chain} of '{obj_name}'."
+            return Failure(f"Error computing surface area for chain {chain} of '{obj_name}'.")
         if not values:
             return (
                 f"Chain {chain} of '{obj_name}' has no polymer atoms. "

@@ -1395,8 +1395,15 @@ def test_do_waits_as_long_as_a_slow_command_by_default(mock_socket):
             'Error: Invalid selection name "x".',
         ),
         ({"status": "success", "result": 1200}, None),
-        # Not a definite answer: let the preset run, as it did before the guard.
-        ({"status": "error", "error": "Socket connection failed: nothing is listening"}, None),
+        # Nothing is listening: every step would fail, so the preset must not
+        # go on to report its view as shown.
+        (
+            {"status": "error", "error": "Socket connection failed: nothing is listening"},
+            "Error: could not reach PyMOL to check object 'x'. "
+            "Socket connection failed: nothing is listening",
+        ),
+        # Not a definite answer (busy, an older plugin): let the preset run.
+        ({"status": "error", "error": "PyMOL is busy"}, None),
         ({"status": "success", "result": "OK"}, None),
     ],
 )

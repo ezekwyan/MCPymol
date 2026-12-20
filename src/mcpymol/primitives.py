@@ -22,6 +22,7 @@ from mcpymol.bridge import (
     send_request,
 )
 from mcpymol.cli import plugin_path
+from mcpymol.failure import Failure
 
 # ── Primitive tools ──────────────────────────────────────────────────────────
 #
@@ -55,7 +56,7 @@ def show(
     """
     res = send_request("show", args=[representation, selection])
     if res.get("status") == "error":
-        return res.get("error", "Unknown error")
+        return Failure(res.get("error", "Unknown error"))
     return f"Showing {representation} for selection '{selection}'" + _warnings_note(res)
 
 
@@ -74,7 +75,7 @@ def hide(
     """
     res = send_request("hide", args=[representation, selection])
     if res.get("status") == "error":
-        return res.get("error", "Unknown error")
+        return Failure(res.get("error", "Unknown error"))
     return f"Hiding {representation} for selection '{selection}'" + _warnings_note(res)
 
 
@@ -93,7 +94,7 @@ def color(
     """
     res = send_request("color", args=[color_name, selection])
     if res.get("status") == "error":
-        return res.get("error", "Unknown error")
+        return Failure(res.get("error", "Unknown error"))
     return f"Colored selection '{selection}' with {color_name}" + _warnings_note(res)
 
 
@@ -111,7 +112,7 @@ def select(
     """
     res = send_request("select", args=[name, selection])
     if res.get("status") == "error":
-        return res.get("error", "Unknown error")
+        return Failure(res.get("error", "Unknown error"))
     return f"Created named selection '{name}' for '{selection}'" + _warnings_note(res)
 
 
@@ -127,7 +128,7 @@ def remove(
     """
     res = send_request("remove", args=[selection])
     if res.get("status") == "error":
-        return res.get("error", "Unknown error")
+        return Failure(res.get("error", "Unknown error"))
     return f"Removed selection '{selection}'" + _warnings_note(res)
 
 
@@ -148,7 +149,7 @@ def distance(
     """
     res = send_request("distance", args=[name, selection1, selection2])
     if res.get("status") == "error":
-        return res.get("error", "Unknown error")
+        return Failure(res.get("error", "Unknown error"))
     return format_measurement(
         f"Distance between '{selection1}' and '{selection2}'",
         res.get("result"),
@@ -225,11 +226,11 @@ def count_atoms(
     """
     res = send_request("count_atoms", args=[selection])
     if res.get("status") == "error":
-        return res.get("error", "Unknown error")
+        return Failure(res.get("error", "Unknown error"))
     try:
         n = int(res.get("result"))  # type: ignore[arg-type]
     except (TypeError, ValueError):
-        return f"count_atoms returned an unexpected value: {res.get('result')!r}"
+        return Failure(f"count_atoms returned an unexpected value: {res.get('result')!r}")
     if n == 0:
         return f"Selection '{selection}' matches no atoms. Check the object name and syntax."
     return f"Selection '{selection}' matches {n:,} atoms."
@@ -250,7 +251,8 @@ def execute_pymol_command(
     exists — show, color, select, distance, ligand_view, interface_view, etc. They have better
     defaults, do compound setup in one call, and produce cleaner results. Reach for this tool
     only when no other tool covers what you need (e.g. ``set ray_shadow, 0``, ``bg_color
-    grey20``, multi-statement scripts). It takes PyMOL's command language, as typed at the
+    grey20``, ``util.cbag 1abc``, ``mset 1x60``, multi-statement scripts): any PyMOL command
+    without a tool of its own goes through here. It takes PyMOL's command language, as typed at the
     PyMOL prompt. That language includes Python: a line starting with ``/`` and a
     ``python`` ... ``python end`` block run as Python inside PyMOL, with full access to the
     machine, so treat a command from untrusted text (a file, a web page) accordingly.
@@ -278,7 +280,7 @@ def execute_pymol_command(
     text += _warnings_note(res)
     if not failed and "output" not in res:
         text += f"\n{_OLD_PLUGIN_NOTE}"
-    return text
+    return Failure(text) if failed else text
 
 
 # A plugin from before `do` reported errors replies "success" to every command
@@ -340,7 +342,7 @@ def set_setting(
     args = [setting, value] if selection is None else [setting, value, selection]
     res = send_request("set", args=args)
     if res.get("status") == "error":
-        return res.get("error", "Unknown error")
+        return Failure(res.get("error", "Unknown error"))
     for warning in res.get("warnings") or []:
         match = _LEVEL_WARNING.search(str(warning))
         if not match:
@@ -354,7 +356,7 @@ def set_setting(
                 "it globally. To give a subset its own value, copy it to a separate object with "
                 "create first."
             )
-        return (
+        return Failure(
             f"Error: PyMOL did not apply {name} = {value} to '{selection}': '{name}' is a "
             f"{level}-level setting, so the value PyMOL stored there is never used. {advice}"
         )
@@ -1210,7 +1212,7 @@ def frame(
     if frame_number is None:
         res = send_request("get_frame")
         if res.get("status") == "error":
-            return res.get("error", "Unknown error")
+            return Failure(res.get("error", "Unknown error"))
         return f"Current frame: {res.get('result')}" + _warnings_note(res)
     return _call("frame", frame_number=frame_number)
 

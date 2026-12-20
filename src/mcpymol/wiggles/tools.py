@@ -18,6 +18,7 @@ because that is the right shape for a library. An MCP client wants a string it
 can show, and MCPymol's other tools already answer that way.
 """
 
+import re
 from collections.abc import Callable
 from typing import Annotated, Any
 
@@ -25,6 +26,7 @@ from pydantic import Field
 
 from mcpymol.app import mcp
 from mcpymol.bridge import _SLOW_OP_TIMEOUT, send_request
+from mcpymol.failure import Failure
 from mcpymol.wiggles import bfactors as _bfactors
 from mcpymol.wiggles import composition as _composition
 from mcpymol.wiggles import deformation as _deformation
@@ -58,9 +60,18 @@ def _report(fn: Callable[..., str], *args: Any, **kwargs: Any) -> str:
     ordinary answer here rather than a crash.
     """
     try:
-        return fn(*args, **kwargs)
+        report = fn(*args, **kwargs)
     except (PortError, ValueError, OSError) as exc:
-        return f"Error: {exc}"
+        return Failure(f"Error: {exc}")
+    # A refusal is the view declining to draw something misleading; the
+    # package writes it as a report with a "REFUSED:" line, and to an MCP
+    # client it is a call that did not do what was asked.
+    if isinstance(report, str) and _REFUSED.search(report):
+        return Failure(report)
+    return report
+
+
+_REFUSED = re.compile(r"^\s*REFUSED:", re.MULTILINE)
 
 
 # ── tier 1: model only ───────────────────────────────────────────────────────

@@ -123,3 +123,61 @@ def test_every_tool_has_explicit_annotations():
         if ann.read_only_hint:
             assert ann.destructive_hint is False
             assert ann.idempotent_hint is True
+
+
+# ── failures reach the client as errors ──────────────────────────────────────
+
+
+def test_a_rejected_command_is_an_error_result(monkeypatch):
+    """PyMOL rejecting a colour used to come back as an ordinary result, so a
+    client could tell it from success only by reading the prose."""
+
+    def reject(*_a, **_kw):
+        return {"status": "error", "error": "PyMOL execution error:  Error: Unknown color."}
+
+    _patch_send_request(monkeypatch, reject)
+
+    with pytest.raises(ToolError) as caught:
+        asyncio.run(mcp.call_tool("color", {"color_name": "notacolor", "selection": "all"}))
+
+    assert type(caught.value) is ToolError
+    assert str(caught.value).endswith("PyMOL execution error:  Error: Unknown color.")
+
+
+def test_success_is_still_a_plain_result(monkeypatch):
+    _patch_send_request(monkeypatch, lambda *_a, **_kw: {"status": "success", "result": None})
+
+    asyncio.run(mcp.call_tool("color", {"color_name": "red", "selection": "all"}))
+
+
+def test_a_measurement_of_nothing_is_an_error_even_with_a_note_appended(monkeypatch):
+    """format_measurement's failure gets a warnings note appended: the mark
+    has to survive the concatenation."""
+    _patch_send_request(
+        monkeypatch,
+        lambda *_a, **_kw: {"status": "success", "result": -1.0, "warnings": ["w"]},
+    )
+
+    with pytest.raises(ToolError, match="failed"):
+        asyncio.run(mcp.call_tool("sasa", {"selection": "nothing"}))
+
+
+def test_a_wiggles_refusal_is_an_error():
+    from mcpymol.wiggles.tools import _report
+
+    def refuses():
+        return "morph_states(x)\n\n  REFUSED: object has 1 state; morphing needs at least 2."
+
+    from mcpymol.failure import Failure
+
+    assert isinstance(_report(refuses), Failure)
+    assert not isinstance(_report(lambda: "morph_states(x)\n\n  Morphed 2 states."), Failure)
+
+
+def test_failure_keeps_its_mark_through_concatenation():
+    from mcpymol.failure import Failure
+
+    assert isinstance(Failure("a") + "b", Failure)
+    assert isinstance("a" + Failure("b"), Failure)
+    assert Failure("a") + "b" == "ab"
+    assert not isinstance(f"{Failure('a')}", Failure)

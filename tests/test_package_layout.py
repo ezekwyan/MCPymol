@@ -96,6 +96,7 @@ def test_no_module_was_left_behind():
         "mcpymol.plugin",
         "mcpymol.__main__",
         "mcpymol.app",
+        "mcpymol.failure",
         "mcpymol.server",
         "mcpymol.cli",
     }

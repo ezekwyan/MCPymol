@@ -59,6 +59,7 @@ from mcpymol.analysis import (
 )
 from mcpymol.app import (
     mcp,
+    warn_unknown_extra_tools,
 )
 from mcpymol.bridge import (
     _ASLEEP_REPORT_S,
@@ -739,6 +740,8 @@ __all__ = [
     "viewport",
     "zoom",
 ]
+
+warn_unknown_extra_tools()
 
 
 def main() -> None:

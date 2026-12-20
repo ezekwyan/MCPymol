@@ -14,7 +14,8 @@ PyMOL is great, but its syntax is famously obscure — and despite the name, it 
 
 - **A vocabulary the LLM understands.** Tools like `fetch_structure`, `ligand_view`, `interface_view`, `mutation_view`, `conservation_view` do high-level setup in one call: pick the biological assembly, hide solvent, color sensibly, label the right residues, draw the right H-bonds.
 - **Renders the model can see.** `render` ray-traces and hands the image straight back, so the assistant can look at what it made and fix it — rather than writing a PNG it has no way to inspect.
-- **87 PyMOL primitives** exposed as individual tools (`show`, `hide`, `color`, `select`, `distance`, `align`, `spectrum`, …) so the model can compose finer motions when the high-level tools don't quite fit. 135 tools in total, every parameter documented in the tool schema. When even that runs out, `execute_pymol_command` passes a raw PyMOL command straight through and waits for it, returning what PyMOL printed and, if PyMOL rejected a line, which one and why.
+- **PyMOL primitives when the presets don't fit.** The 25 a model composes with most (`show`, `hide`, `color`, `select`, `distance`, `align`, `spectrum`, …) are tools of their own, every parameter documented in the tool schema. `execute_pymol_command` covers the rest: it passes a raw PyMOL command straight through and waits for it, returning what PyMOL printed and, if PyMOL rejected a line, which one and why. The other 62 one-per-command wrappers are there with `MCPYMOL_TOOLSET=full` (see [Choosing the tools](#choosing-the-tools)).
+- **Failures that read as failures.** A tool that could not do what it was asked — a rejected selection, a failed download, an unreachable PyMOL — returns its explanation as an MCP error (`isError: true`), so the client and the model never have to guess from the wording whether a call worked.
 - **Predicted structures.** A UniProt accession fetches from AlphaFold DB and colors by pLDDT confidence in the official palette — via `fetch_structure` or `fetch_alphafold` directly.
 - **Scene introspection.** `list_objects`, `list_chains`, `list_ligands` and `structure_info` let the model check what's actually loaded before guessing, `count_atoms` catches a selection that matches nothing — otherwise invisible until the render comes out blank — and `atom_properties` reaches occupancy and altlocs that no per-residue view can show.
 - **Your own files too.** `load_structure` opens a local PDB/mmCIF — a model you built, a docking pose, an MD frame — through the same prep and styling as a fetched entry.
@@ -279,6 +280,8 @@ before launching PyMOL and the bridge.
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `MCPYMOL_PORT` | `9876` | Bridge ↔ plugin TCP port. Must match on **both** sides. |
+| `MCPYMOL_TOOLSET` | `core` | Bridge side: which tool families the assistant sees. `core`, plus `primitives` and/or `cryoem` comma-separated, or `full` for all 135. See [Choosing the tools](#choosing-the-tools). |
+| `MCPYMOL_EXTRA_TOOLS` | — | Bridge side: comma-separated names of single tools to add to the toolset, e.g. `util_cbag,mset`. |
 | `MCPYMOL_AUTOSTART` | `1` | Plugin side: set to `0` before launching PyMOL to load the plugin **without** opening the port. Type `start_mcp` in PyMOL to start listening, `stop_mcp` to stop. Useful with a second MCP plugin loaded, or when PyMOL sits idle. |
 | `MCPYMOL_RECV_TIMEOUT` | `30` s | How long the plugin waits for one complete request before answering with an error. Bounds how long a stalled client can hold the single-threaded accept loop. |
 | `MCPYMOL_MAX_REQUEST_BYTES` | `8388608` | Largest single request the plugin will accept. |
@@ -299,6 +302,34 @@ MCPYMOL_PORT=9867 open -a PyMOL       # macOS
 MCPYMOL_PORT=9867 mcpymol             # bridge
 ```
 
+
+### Choosing the tools
+
+Clients that do not load tools on demand — Claude Desktop, Gemini CLI — send
+every tool's schema to the model on each turn. With all 135 that is about
+140 kB of JSON (≈35k tokens) before the conversation starts, and a longer list
+for the model to choose from. So the bridge registers families:
+
+| Group | Tools | In the default |
+| --- | --- | --- |
+| `core` | the views, reports, loaders, `render`, print export, and the 25 most-used primitives | always |
+| `cryoem` | the 14 tools under [Cryo-EM](#cryo-em-occupancy-ensembles-and-maps) | no |
+| `primitives` | the other 62 one-per-`pymol.cmd` wrappers (`util_cbag`, `mset`, `sculpt_iterate`, …) | no |
+
+The default is 59 tools and about 75 kB, half of the full set. Every PyMOL
+command stays reachable through `execute_pymol_command`, and the server tells
+the model when the cryo-EM tools are switched off, so it can say how to turn
+them on rather than improvise. To change it, set the variable where the client
+launches the bridge, e.g. in Claude Desktop:
+
+```json
+"mcpymol": {
+  "command": "/absolute/path/to/mcpymol",
+  "env": { "MCPYMOL_TOOLSET": "core,cryoem" }
+}
+```
+
+or `claude mcp add mcpymol -e MCPYMOL_TOOLSET=full -- "$(which mcpymol)"`.
 
 ## Troubleshooting
 
@@ -821,6 +852,9 @@ does now), and the model still exports as one piece. `strand_overlap` (default
 loops fuse to the strands.
 
 ## Cryo-EM: occupancy, ensembles and maps
+
+> These tools are the `cryoem` group, off by default: start the bridge with
+> `MCPYMOL_TOOLSET=core,cryoem` to use them ([Choosing the tools](#choosing-the-tools)).
 
 Ten tools for the things a viewer usually throws away. Every one of them exists
 because a render that looked fine was hiding something, so they share a rule:

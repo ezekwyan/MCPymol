@@ -88,8 +88,8 @@ All take `obj_name`. Each is a one-call scene.
 - **Surface chemistry / electrostatics:** `hydrophobic_surface_view`,
   `electrostatic_view` (approximate), `poisson_boltzmann_view` (true PB;
   needs `apbs` + `pdb2pqr`).
-- **Illustrative:** `textbook_view` (cel-shaded; needs `ray`),
-  `cinematic_view` (fog/shadows; needs `ray`), `pointillist_view`.
+- **Illustrative:** `textbook_view` (cel-shaded; shows only in a ray-traced
+  `render`), `cinematic_view` (fog/shadows; same), `pointillist_view`.
 - **Predicted-model confidence:** `plddt_view` (AlphaFold pLDDT in the
   official palette, plus a confidence breakdown).
 - **Comparing two structures:** `superposition_view(mobile, target)` —

@@ -19,6 +19,7 @@ from pydantic import Field
 
 from mcpymol.app import mcp
 from mcpymol.bridge import send_request
+from mcpymol.failure import Failure
 from mcpymol.pdbtext import parse_atoms, residue_order
 from mcpymol.selection import chain_clause
 from mcpymol.style import black_background
@@ -107,7 +108,7 @@ def _unusable_name(name: str) -> str | None:
     if res.get("status") == "error":
         # Busy, or gone: the delete that follows would be unvetted, and `all`
         # is made of plain characters. Refuse rather than guess.
-        return (
+        return Failure(
             f"Error: couldn't check the object name '{name}' with PyMOL "
             f"({res.get('error', 'no reply')}). Nothing was loaded or deleted."
         )
@@ -118,7 +119,7 @@ def _unusable_name(name: str) -> str | None:
     elif _NAME_CHARS.fullmatch(name):  # an answer we can't read, e.g. an old plugin
         return None
     renamed = f"call it '{legal}'" if isinstance(legal, str) and legal else "not accept it"
-    return (
+    return Failure(
         f"Error: '{name}' can't be used as an object name: PyMOL would {renamed}, and "
         f"replacing an object by that name could delete others. Use letters, digits and "
         f"underscores, for example 'my_structure'. Nothing was loaded or deleted."
@@ -174,7 +175,7 @@ def _verify_loaded(name: str, source: str) -> str | None:
     atoms = _int_result("count_atoms", [f"({name})"])
     if atoms:
         return None
-    return (
+    return Failure(
         f"Loaded nothing for '{source}': the object '{name}' has no atoms. "
         f"PyMOL reports success even when a fetch downloads nothing, so this is "
         f"usually a blocked or failed download — a proxy or VPN in front of the "
@@ -409,7 +410,7 @@ def fetch_structure(
 
     res = send_request("fetch", args=[pdb_code, name], kwargs=_fetch_kwargs())
     if res.get("status") == "error":
-        return f"Error fetching {pdb_code}: {res.get('error')}"
+        return Failure(f"Error fetching {pdb_code}: {res.get('error')}")
 
     empty = _verify_loaded(name, pdb_code)
     if empty:
@@ -452,7 +453,7 @@ def load_structure(
     send_request("delete", args=[obj_name])
     res = send_request("load", args=[file_path, obj_name])
     if res.get("status") == "error":
-        return f"Error loading {file_path}: {res.get('error')}"
+        return Failure(f"Error loading {file_path}: {res.get('error')}")
 
     empty = _verify_loaded(obj_name, file_path)
     if empty:
@@ -518,7 +519,7 @@ def fetch_alphafold(
     # it raised a bare FileNotFoundError. Letters, digits, '-' and '_' cover
     # every accession, isoform suffixes included.
     if not re.fullmatch(r"[A-Z0-9][A-Z0-9_-]*", accession):
-        return f"Error: '{uniprot_id}' is not a UniProt accession (for example P69905)."
+        return Failure(f"Error: '{uniprot_id}' is not a UniProt accession (for example P69905).")
     name = obj_name if obj_name else f"AF_{accession}"
     unusable = _unusable_name(name)
     if unusable:
@@ -526,14 +527,14 @@ def fetch_alphafold(
 
     path, error = _download_alphafold(accession, model_version, fragment)
     if path is None:
-        return error
+        return Failure(error)
 
     try:
         send_request("delete", args=[name])
 
         res = send_request("load", args=[path, name], timeout=120.0)
         if res.get("status") == "error":
-            return f"Error loading AlphaFold model for {accession}: {res.get('error')}"
+            return Failure(f"Error loading AlphaFold model for {accession}: {res.get('error')}")
 
         empty = _verify_loaded(name, accession)
         if empty:
@@ -648,7 +649,7 @@ def structure_info(
 
     chains_res = send_request("get_chains", args=[obj_name])
     if chains_res.get("status") == "error":
-        return f"Error inspecting '{obj_name}': {chains_res.get('error')}"
+        return Failure(f"Error inspecting '{obj_name}': {chains_res.get('error')}")
     chains = chains_res.get("result") or []
 
     code = (pdb_id or obj_name).strip()
@@ -735,7 +736,7 @@ def get_sequence(
 
     fasta_res = send_request("get_fastastr", args=[selection], timeout=60.0)
     if fasta_res.get("status") == "error":
-        return f"Error reading sequence from '{obj_name}': {fasta_res.get('error')}"
+        return Failure(f"Error reading sequence from '{obj_name}': {fasta_res.get('error')}")
 
     fasta = (fasta_res.get("result") or "").strip()
     if not fasta:
@@ -864,13 +865,13 @@ def atom_properties(
     """
     fields = _split_properties(properties)
     if not fields:
-        return "Error: no properties requested, e.g. properties='chain, resi, b'."
+        return Failure("Error: no properties requested, e.g. properties='chain, resi, b'.")
     if max_atoms < 1:
-        return f"Error: max_atoms must be at least 1, got {max_atoms}."
+        return Failure(f"Error: max_atoms must be at least 1, got {max_atoms}.")
 
     res = send_request("iterate_to_list", args=[selection, ", ".join(fields)], timeout=120.0)
     if res.get("status") == "error":
-        return f"Error reading '{selection}': {res.get('error')}"
+        return Failure(f"Error reading '{selection}': {res.get('error')}")
 
     rows = res.get("result") or []
     if not rows:
@@ -937,10 +938,10 @@ def save_session(
 
     res = send_request("save", args=[path], timeout=300.0)
     if res.get("status") == "error":
-        return f"Error saving session: {res.get('error')}"
+        return Failure(f"Error saving session: {res.get('error')}")
 
     if not os.path.exists(path):
-        return (
+        return Failure(
             f"PyMOL reported success but no file appeared at {path}. If PyMOL is "
             f"running on a different machine than this bridge, they cannot "
             f"exchange files."
@@ -965,9 +966,9 @@ def load_session(
     """
     path = os.path.abspath(os.path.expanduser(filename.strip()))
     if not os.path.exists(path):
-        return f"Error: no such file: {path}"
+        return Failure(f"Error: no such file: {path}")
     if not path.lower().endswith(_SESSION_SUFFIXES):
-        return (
+        return Failure(
             f"Error: {path} is not a PyMOL session (.pse). Use load_structure "
             f"for coordinate files such as PDB or mmCIF."
         )
@@ -975,7 +976,7 @@ def load_session(
     kwargs = {"partial": 1} if merge else {}
     res = send_request("load", args=[path], kwargs=kwargs, timeout=300.0)
     if res.get("status") == "error":
-        return f"Error loading session: {res.get('error')}"
+        return Failure(f"Error loading session: {res.get('error')}")
 
     listed = _describe_objects()
     how = "Merged" if merge else "Loaded"
@@ -1021,7 +1022,7 @@ def _describe_objects() -> list[str] | str:
     """
     res = send_request("get_names", args=["objects"])
     if res.get("status") == "error":
-        return f"Error listing objects: {res.get('error', 'no reply from PyMOL')}"
+        return Failure(f"Error listing objects: {res.get('error', 'no reply from PyMOL')}")
     names = res.get("result")
     molecules_res = send_request("get_object_list", args=["all"])
     molecules = molecules_res.get("result") if molecules_res.get("status") == "success" else None
@@ -1054,7 +1055,7 @@ def list_chains(
     """
     res = send_request("get_chains", args=[obj_name])
     if res.get("status") == "error":
-        return res.get("error", "Unknown error")
+        return Failure(res.get("error", "Unknown error"))
     chains = res.get("result") or []
     if not chains:
         return f"No chains found in '{obj_name}'."
@@ -1078,7 +1079,7 @@ def list_ligands(
     # issuing five-character codes since the three-character ones ran out.
     res = send_request("iterate_to_list", args=[f"({obj_name}) and organic", "resn"])
     if res.get("status") == "error":
-        return str(res.get("error", "Unknown error"))
+        return Failure(str(res.get("error", "Unknown error")))
     rows = res.get("result")
     ligs = {
         str(row[0]).strip()

@@ -21,6 +21,7 @@ from pydantic import Field
 
 from mcpymol.app import mcp
 from mcpymol.bridge import send_request
+from mcpymol.failure import Failure
 from mcpymol.selection import chain_clause
 from mcpymol.style import black_background
 
@@ -337,7 +338,7 @@ def conservation_view(
     if chain is None:
         chains_res = send_request("get_chains", args=[f"({obj_name}) and polymer.protein"])
         if chains_res.get("status") != "success" or not chains_res.get("result"):
-            return f"Error: could not get protein chains from {obj_name}"
+            return Failure(f"Error: could not get protein chains from {obj_name}")
         chain = chains_res["result"][0]
 
     chain_sel = f"({obj_name}) and {chain_clause(chain)} and polymer.protein"
@@ -345,7 +346,7 @@ def conservation_view(
     # 2. Extract the sequence via FASTA
     fasta_res = send_request("get_fastastr", args=[chain_sel])
     if fasta_res.get("status") != "success" or not fasta_res.get("result"):
-        return f"Error: could not extract sequence for chain {chain} of {obj_name}"
+        return Failure(f"Error: could not extract sequence for chain {chain} of {obj_name}")
 
     fasta_str = fasta_res["result"]
     # Parse the FASTA: skip header lines, join sequence lines
@@ -353,7 +354,9 @@ def conservation_view(
     sequence = "".join(seq_lines).strip()
 
     if len(sequence) < 10:
-        return f"Error: sequence too short ({len(sequence)} residues) for conservation analysis"
+        return Failure(
+            f"Error: sequence too short ({len(sequence)} residues) for conservation analysis"
+        )
 
     # 3. Check cache; run MMseqs2 only on a miss or force_refresh
     cache_key = hashlib.md5(sequence.encode()).hexdigest()
@@ -366,7 +369,7 @@ def conservation_view(
         try:
             a3m_text = _run_mmseqs2(sequence, server_url=server_url, use_env=use_env)
         except RuntimeError as e:
-            return f"Error running MMseqs2: {e}"
+            return Failure(f"Error running MMseqs2: {e}")
 
         # 4. Parse the MSA and compute Shannon entropy
         msa = _parse_a3m(a3m_text)

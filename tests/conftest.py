@@ -15,6 +15,10 @@ from unittest.mock import MagicMock
 
 import pytest
 
+# The suite checks every tool's schema and registration, so it runs with the
+# full toolset; test_toolset.py covers the default in a fresh interpreter.
+os.environ.setdefault("MCPYMOL_TOOLSET", "full")
+
 mock_pymol = MagicMock()
 sys.modules.setdefault("pymol", mock_pymol)
 sys.modules.setdefault("pymol.cmd", mock_pymol.cmd)

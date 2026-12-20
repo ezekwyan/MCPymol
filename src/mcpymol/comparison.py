@@ -13,6 +13,7 @@ from pydantic import Field
 
 from mcpymol.app import mcp
 from mcpymol.bridge import send_request
+from mcpymol.failure import Failure
 from mcpymol.pdbtext import distance3d, parse_atoms, residue_order
 from mcpymol.selection import chain_clause
 from mcpymol.style import black_background
@@ -116,13 +117,13 @@ def superposition_view(
     2.1 A chain-to-chain.
     """
     if method not in ("super", "align"):
-        return f"Error: method must be 'super' or 'align', got {method!r}."
+        return Failure(f"Error: method must be 'super' or 'align', got {method!r}.")
     if mobile == target:
-        return "Error: mobile and target are the same object; nothing to compare."
+        return Failure("Error: mobile and target are the same object; nothing to compare.")
 
     fit = send_request(method, args=[mobile, target], timeout=120.0)
     if fit.get("status") == "error":
-        return f"Error superposing {mobile} onto {target}: {fit.get('error')}"
+        return Failure(f"Error superposing {mobile} onto {target}: {fit.get('error')}")
 
     result = fit.get("result")
     rmsd = None
@@ -148,7 +149,7 @@ def superposition_view(
         for tmp in (tmp_mobile, tmp_target):
             res = send_request("get_pdbstr", args=[tmp], timeout=120.0)
             if res.get("status") == "error":
-                return f"Error reading coordinates from {tmp}: {res.get('error')}"
+                return Failure(f"Error reading coordinates from {tmp}: {res.get('error')}")
             pdbs[tmp] = res.get("result") or ""
 
         pairs = _match_residues(
