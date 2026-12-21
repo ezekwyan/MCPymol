@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Presets refuse up front when nothing is listening on the plugin's port, instead of running every step against a dead socket and reporting the view as shown.
 - `wiggles` refusals (`REFUSED:` reports) are returned as MCP errors.
 
+### Fixed
+- **`png` no longer reports success when no file was written.** The plugin resolves the filename as PyMOL does, refuses a directory that does not exist, and waits for a new, complete PNG before answering; `png` reports the absolute path it wrote. This also covers `render` and `turntable`. `png` lines run through `execute_pymol_command` are not checked. Reload the plugin in PyMOL to get the check.
+- **Windows: operations longer than 120 s no longer end in "Socket connection failed".** The bridge half-closed each request, and on Windows we observe the connection being reset about 120 s after that FIN, so a long ray trace, save or command was reported as lost (`WinError 10054`) although PyMOL finished it. The cause of the reset is not established. The bridge now skips the half-close on Windows; the plugin already recognises the end of a request from its JSON.
+
 ## [1.6.0] - 2026-11-04
 
 Adds cryo-EM analysis and ensemble tools (`mcpymol.wiggles`), a rebuilt 3D-print export pipeline (`print_export` and `print_ribbon_view`), synchronous error and warning reporting across the PyMOL bridge, MCP tool annotations, and a comprehensive set of correctness and safety fixes verified against live PyMOL.

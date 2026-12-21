@@ -46,7 +46,7 @@ def _clock_with_sleep() -> float | None:
     if sys.platform == "darwin":
         return time.clock_gettime(time.CLOCK_MONOTONIC)
     boottime = getattr(time, "CLOCK_BOOTTIME", None)
-    if boottime is not None:
+    if sys.platform != "win32" and boottime is not None:
         return time.clock_gettime(boottime)
     return None
 
@@ -61,6 +61,23 @@ def _asleep_since(awake_start: float, total_start: float | None) -> float:
     return max(0.0, (total_now - total_start) - (time.monotonic() - awake_start))
 
 
+def _half_close(sock: socket.socket) -> None:
+    """Tell the plugin the request is complete, where doing so is harmless.
+
+    Not on Windows: there we observe the connection being reset about 120 s
+    after this FIN, though we are still reading (the cause is not established).
+    Every operation longer than that was reported as a lost connection while
+    PyMOL carried it out.  The plugin stops reading at the end of the JSON
+    object, so nothing is lost.
+    """
+    if sys.platform == "win32":
+        return
+    try:
+        sock.shutdown(socket.SHUT_WR)
+    except OSError:
+        pass
+
+
 def send_request(
     action: str,
     args: list | None = None,
@@ -70,9 +87,10 @@ def send_request(
     """Send a JSON request to the PyMOL plugin socket server.
 
     The framing is one request per TCP connection: we write the JSON payload,
-    half-close our write side so the plugin sees EOF, then drain the response
-    until the plugin half-closes its write side.  This avoids the 8 KB
-    response truncation that bit ``get_fastastr`` on long chains.
+    then drain the response until the plugin half-closes its write side.  This
+    avoids the 8 KB response truncation that bit ``get_fastastr`` on long
+    chains.  Except on Windows we also half-close our write side after the
+    payload; the plugin does not rely on that (see ``_half_close``).
 
     Args:
         action: The PyMOL command or custom action to execute.
@@ -109,10 +127,7 @@ def send_request(
             s.connect((HOST, PORT))
             connected = True
             s.sendall(json.dumps(payload).encode("utf-8"))
-            try:
-                s.shutdown(socket.SHUT_WR)
-            except OSError:
-                pass
+            _half_close(s)
             while True:
                 chunk = s.recv(_RECV_CHUNK)
                 if not chunk:
