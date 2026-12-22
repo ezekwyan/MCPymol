@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-21
+
+First release of this fork (`ezekwyan/MCPymol`), which is developed independently of `chemrich/MCPymol`. Install it from Git (`uv tool install "mcpymol[print] @ git+https://github.com/ezekwyan/MCPymol@main"`); PyPI carries upstream's 1.6.0. Both the bridge and the PyMOL plugin change: run `mcpymol --install-plugin` and restart PyMOL.
+
 **Breaking changes:**
 - **A smaller default toolset.** The bridge now registers 59 tools (about 75 kB of schema) instead of 135 (about 140 kB). The 62 less-used one-per-`pymol.cmd` primitives (`primitives` group) and the 14 cryo-EM tools (`cryoem` group) are off by default; `MCPYMOL_TOOLSET=core,cryoem`, `MCPYMOL_TOOLSET=full` or `MCPYMOL_EXTRA_TOOLS=name,…` bring them back. Every PyMOL command remains reachable through `execute_pymol_command`, and the server's instructions tell the model when the cryo-EM tools are off.
 - **Failures are MCP errors.** A tool that could not do what it was asked now returns its message with `isError: true` instead of as an ordinary result. The text is unchanged. Python callers still receive a `str` (`mcpymol.failure.Failure`, a `str` subclass).
@@ -14,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Presets refuse up front when nothing is listening on the plugin's port, instead of running every step against a dead socket and reporting the view as shown.
 - `wiggles` refusals (`REFUSED:` reports) are returned as MCP errors.
+
+### Added
+- `CLAUDE.md`: the fork's branch model (`feature/*` → `dev` → PR → `main`), the checks every change runs, and the conventions that are easy to get wrong.
 
 ### Fixed
 - **`png` no longer reports success when no file was written.** The plugin resolves the filename as PyMOL does, refuses a directory that does not exist, and waits for a new, complete PNG before answering; `png` reports the absolute path it wrote. This also covers `render` and `turntable`. `png` lines run through `execute_pymol_command` are not checked. Reload the plugin in PyMOL to get the check.

@@ -36,7 +36,7 @@ if TYPE_CHECKING:
 
 # Embedded version reported in every socket response so the bridge can detect
 # version skew against a plugin loaded inside PyMOL's separate interpreter.
-PLUGIN_VERSION = "1.6.0"
+PLUGIN_VERSION = "2.0.0"
 
 # Read once at import so the whole session is consistent.
 MCP_PORT = int(os.environ.get("MCPYMOL_PORT", 9876))
