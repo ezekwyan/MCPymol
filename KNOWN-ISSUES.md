@@ -71,6 +71,21 @@ PyMOL down. Vetting it requires guarding the plugin's private parser.
 
 ---
 
+## 4. A non-ASCII Windows user name keeps the plugin from loading — open
+
+`mcpymol --install-plugin` writes `~/.pymolrc.py` with `Path.write_text` and no
+encoding, so on Windows it uses the ANSI code page (cp1252). PyMOL reads the
+file as UTF-8. If the plugin path contains a non-ASCII character
+(`C:\Users\Jürg\…`), PyMOL reports `SyntaxError: (unicode error)` at startup and
+the plugin does not load. Reproduced on Linux with a cp1252-encoded file; not
+yet confirmed on Windows.
+
+Workaround: set `$env:PYTHONUTF8 = "1"` before running `--install-plugin`. The
+fix belongs in `cli.py`, which must also still read files already written in
+the old encoding.
+
+---
+
 ## Not yet triaged
 
 Nothing currently. New reports should land here with a symptom and a

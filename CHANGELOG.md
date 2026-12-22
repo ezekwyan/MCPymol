@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `docs/INSTALLATION.de.md`: a step-by-step installation guide in German for Windows users, with the differences for macOS and Linux. The README links to it and says that PyPI carries upstream's version.
+
 ## [2.0.0] - 2026-12-21
 
 First release of this fork (`ezekwyan/MCPymol`), which is developed independently of `chemrich/MCPymol`. Install it from Git (`uv tool install "mcpymol[print] @ git+https://github.com/ezekwyan/MCPymol@main"`); PyPI carries upstream's 1.6.0. Both the bridge and the PyMOL plugin change: run `mcpymol --install-plugin` and restart PyMOL.

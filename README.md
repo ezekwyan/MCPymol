@@ -98,6 +98,12 @@ Optional, per feature:
 
 ## Installation
 
+> **Installing this fork?** `mcpymol` on PyPI is upstream's version, not this
+> one. In the commands below, replace the package name after `install` with
+> `"mcpymol[print] @ https://github.com/ezekwyan/MCPymol/archive/refs/heads/main.zip"`.
+> A step-by-step guide in German, written for Windows, is in
+> [docs/INSTALLATION.de.md](docs/INSTALLATION.de.md).
+
 There are two halves to wire up: the **native plugin** (runs inside PyMOL) and the **MCP bridge** (runs outside, and is what your AI assistant launches). Both come from the same package.
 
 ### 1. Install MCPymol
